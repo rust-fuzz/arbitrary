@@ -114,35 +114,74 @@ fn apply_trait_bounds(
                 if let Some(replacement) = config_bounds
                     .iter()
                     .flatten()
-                    .find(|p| p.ident == type_param.ident)
+                    .find_map(|p| bounds_for_param(p, &type_param.ident))
                 {
-                    *type_param = replacement.clone();
+                    type_param.bounds = replacement.clone();
+                    type_param.default = None;
                     config_bounds_applied += 1;
                 } else {
-                    // If no user-supplied bounds exist for this type, delete the original bounds.
-                    // This mimics serde.
-                    type_param.bounds = Default::default();
+                    // No user-supplied bounds for this type: keep its declared bounds (they may
+                    // be needed by other predicates, e.g. `T::Assoc: ...`) but add no `Arbitrary`.
                     type_param.default = None;
                 }
             }
         }
+        // Predicates that aren't of the form `T: ...` (e.g. `T::Assoc: ...`) don't replace the
+        // bounds of a type parameter, so they are added to the `where` clause instead.
+        let type_params: Vec<_> = generics.type_params().map(|p| p.ident.clone()).collect();
+        let other_predicates = config_bounds
+            .iter()
+            .flatten()
+            .filter(|p| {
+                !type_params
+                    .iter()
+                    .any(|ident| bounds_for_param(p, ident).is_some())
+            })
+            .collect::<Vec<_>>();
         let config_bounds_supplied = config_bounds
             .iter()
             .map(|bounds| bounds.len())
             .sum::<usize>();
-        if config_bounds_applied != config_bounds_supplied {
+        if config_bounds_applied + other_predicates.len() != config_bounds_supplied {
             return Err(Error::new(
                 Span::call_site(),
                 format!(
                     "invalid `{}` attribute. too many bounds, only {} out of {} are applicable",
-                    ARBITRARY_ATTRIBUTE_NAME, config_bounds_applied, config_bounds_supplied,
+                    ARBITRARY_ATTRIBUTE_NAME,
+                    config_bounds_applied + other_predicates.len(),
+                    config_bounds_supplied,
                 ),
             ));
+        }
+        if !other_predicates.is_empty() {
+            generics
+                .make_where_clause()
+                .predicates
+                .extend(other_predicates.into_iter().cloned());
         }
         Ok(generics)
     } else {
         // Otherwise, inject a `T: Arbitrary` bound for every parameter.
         Ok(add_trait_bounds(generics, lifetime))
+    }
+}
+
+// If `predicate` is of the form `ident: Bounds`, returns `Bounds`.
+fn bounds_for_param<'a>(
+    predicate: &'a syn::WherePredicate,
+    ident: &syn::Ident,
+) -> Option<&'a punctuated::Punctuated<syn::TypeParamBound, Token![+]>> {
+    match predicate {
+        syn::WherePredicate::Type(p) => match &p.bounded_ty {
+            // Higher-ranked predicates (`for<'a> T: ...`) go to the where clause unchanged.
+            syn::Type::Path(t)
+                if p.lifetimes.is_none() && t.qself.is_none() && t.path.is_ident(ident) =>
+            {
+                Some(&p.bounds)
+            }
+            _ => None,
+        },
+        _ => None,
     }
 }
 

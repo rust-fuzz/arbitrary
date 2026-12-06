@@ -140,3 +140,46 @@ fn empty_bound_attribute() {
     let v: EmptyBoundAttribute = arbitrary_from(&[1, 0, 0, 0]);
     assert_eq!(v.t, 1);
 }
+
+pub trait Bar {
+    type Value;
+}
+
+impl Bar for () {
+    type Value = u32;
+}
+
+#[derive(Arbitrary)]
+#[arbitrary(bound = "T: Bar, T::Value: Arbitrary<'arbitrary>")]
+struct AssociatedTypeBound<T: Bar>(T::Value);
+
+#[test]
+fn associated_type_bound() {
+    let v: AssociatedTypeBound<()> = arbitrary_from(&[1, 0, 0, 0]);
+    assert_eq!(v.0, 1);
+}
+
+// The exact shape from #213: `T: Bar` is only declared inline and must be kept.
+#[derive(Arbitrary)]
+#[arbitrary(bound = "T::Value: Arbitrary<'arbitrary>")]
+struct AssociatedTypeBoundOnly<T: Bar>(T::Value);
+
+#[test]
+fn associated_type_bound_only() {
+    let v: AssociatedTypeBoundOnly<()> = arbitrary_from(&[1, 0, 0, 0]);
+    assert_eq!(v.0, 1);
+}
+
+pub trait Lt<'a> {}
+
+impl<'a> Lt<'a> for () {}
+
+#[derive(Arbitrary)]
+#[arbitrary(bound = "for<'a> T: Lt<'a>, T: Bar, T::Value: Arbitrary<'arbitrary>")]
+struct HigherRanked<T: Bar>(T::Value, std::marker::PhantomData<T>);
+
+#[test]
+fn higher_ranked_bound() {
+    let v: HigherRanked<()> = arbitrary_from(&[1, 0, 0, 0]);
+    assert_eq!(v.0, 1);
+}
