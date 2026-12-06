@@ -328,4 +328,11 @@ fn arbitrary_for_io_cursor() {
         cursor.into_inner(),
         checked_arbitrary::<Vec<u8>>(&mut Unstructured::new(&x)).unwrap()
     );
+    let cursor =
+        checked_arbitrary_take_rest::<std::io::Cursor<Vec<u8>>>(Unstructured::new(&x)).unwrap();
+    assert_eq!(cursor.position(), 0);
+    assert_eq!(
+        cursor.into_inner(),
+        checked_arbitrary_take_rest::<Vec<u8>>(Unstructured::new(&x)).unwrap()
+    );
 }

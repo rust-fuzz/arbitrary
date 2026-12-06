@@ -4,7 +4,8 @@ Released YYYY-MM-DD.
 
 ### Added
 
-* Added an `Arbitrary` implementation for `std::io::Cursor<T>` where `T: Arbitrary`.
+* Added an `Arbitrary` implementation for `std::io::Cursor<T>` where
+  `T: Arbitrary`.
 
 ### Changed
 
