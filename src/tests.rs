@@ -314,3 +314,18 @@ fn size_hint_for_tuples() {
     );
     assert_eq!((1, None), <(u8, Vec<u8>) as Arbitrary>::size_hint(0));
 }
+
+#[test]
+fn arbitrary_for_io_cursor() {
+    let x = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let cursor = checked_arbitrary::<std::io::Cursor<[u8; 4]>>(&mut Unstructured::new(&x)).unwrap();
+    assert_eq!(cursor.position(), 0);
+    assert_eq!(cursor.into_inner(), [1, 2, 3, 4]);
+
+    let cursor = checked_arbitrary::<std::io::Cursor<Vec<u8>>>(&mut Unstructured::new(&x)).unwrap();
+    assert_eq!(cursor.position(), 0);
+    assert_eq!(
+        cursor.into_inner(),
+        checked_arbitrary::<Vec<u8>>(&mut Unstructured::new(&x)).unwrap()
+    );
+}
