@@ -140,3 +140,21 @@ fn empty_bound_attribute() {
     let v: EmptyBoundAttribute = arbitrary_from(&[1, 0, 0, 0]);
     assert_eq!(v.t, 1);
 }
+
+pub trait Bar {
+    type Value;
+}
+
+impl Bar for () {
+    type Value = u32;
+}
+
+#[derive(Arbitrary)]
+#[arbitrary(bound = "T: Bar, T::Value: Arbitrary<'arbitrary>")]
+struct AssociatedTypeBound<T: Bar>(T::Value);
+
+#[test]
+fn associated_type_bound() {
+    let v: AssociatedTypeBound<()> = arbitrary_from(&[1, 0, 0, 0]);
+    assert_eq!(v.0, 1);
+}
