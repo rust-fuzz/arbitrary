@@ -1,7 +1,7 @@
 use crate::ARBITRARY_ATTRIBUTE_NAME;
 use syn::{
     parse::Error, punctuated::Punctuated, DeriveInput, Expr, ExprLit, Lit, Meta, MetaNameValue,
-    Token, TypeParam,
+    Token, WherePredicate,
 };
 
 pub struct ContainerAttributes {
@@ -18,7 +18,7 @@ pub struct ContainerAttributes {
     /// #[arbitrary(bound = "T: Default")]
     /// #[arbitrary(bound = "U: Default")]
     /// ```
-    pub bounds: Option<Vec<Punctuated<TypeParam, Token![,]>>>,
+    pub bounds: Option<Vec<Punctuated<WherePredicate, Token![,]>>>,
 }
 
 impl ContainerAttributes {
