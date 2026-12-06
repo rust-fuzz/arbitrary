@@ -158,3 +158,14 @@ fn associated_type_bound() {
     let v: AssociatedTypeBound<()> = arbitrary_from(&[1, 0, 0, 0]);
     assert_eq!(v.0, 1);
 }
+
+// The exact shape from #213: `T: Bar` is only declared inline and must be kept.
+#[derive(Arbitrary)]
+#[arbitrary(bound = "T::Value: Arbitrary<'arbitrary>")]
+struct AssociatedTypeBoundOnly<T: Bar>(T::Value);
+
+#[test]
+fn associated_type_bound_only() {
+    let v: AssociatedTypeBoundOnly<()> = arbitrary_from(&[1, 0, 0, 0]);
+    assert_eq!(v.0, 1);
+}
