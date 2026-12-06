@@ -5,6 +5,7 @@
 
 mod collections;
 mod ffi;
+mod io;
 mod net;
 mod path;
 mod sync;
