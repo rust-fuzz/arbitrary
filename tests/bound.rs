@@ -169,3 +169,17 @@ fn associated_type_bound_only() {
     let v: AssociatedTypeBoundOnly<()> = arbitrary_from(&[1, 0, 0, 0]);
     assert_eq!(v.0, 1);
 }
+
+pub trait Lt<'a> {}
+
+impl<'a> Lt<'a> for () {}
+
+#[derive(Arbitrary)]
+#[arbitrary(bound = "for<'a> T: Lt<'a>, T: Bar, T::Value: Arbitrary<'arbitrary>")]
+struct HigherRanked<T: Bar>(T::Value, std::marker::PhantomData<T>);
+
+#[test]
+fn higher_ranked_bound() {
+    let v: HigherRanked<()> = arbitrary_from(&[1, 0, 0, 0]);
+    assert_eq!(v.0, 1);
+}

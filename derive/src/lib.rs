@@ -173,7 +173,12 @@ fn bounds_for_param<'a>(
 ) -> Option<&'a punctuated::Punctuated<syn::TypeParamBound, Token![+]>> {
     match predicate {
         syn::WherePredicate::Type(p) => match &p.bounded_ty {
-            syn::Type::Path(t) if t.qself.is_none() && t.path.is_ident(ident) => Some(&p.bounds),
+            // Higher-ranked predicates (`for<'a> T: ...`) go to the where clause unchanged.
+            syn::Type::Path(t)
+                if p.lifetimes.is_none() && t.qself.is_none() && t.path.is_ident(ident) =>
+            {
+                Some(&p.bounds)
+            }
             _ => None,
         },
         _ => None,
