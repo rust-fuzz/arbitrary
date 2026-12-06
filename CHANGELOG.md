@@ -4,7 +4,7 @@ Released YYYY-MM-DD.
 
 ### Added
 
-* TODO (or remove section if none)
+* Added an `Arbitrary` implementation for `std::io::Cursor<T>` where `T: Arbitrary`.
 
 ### Changed
 
