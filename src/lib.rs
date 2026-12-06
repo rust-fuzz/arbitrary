@@ -112,8 +112,27 @@ impl std::error::Error for MaxRecursionReached {}
 /// # }
 /// ```
 ///
-/// Bounds on associated types, such as `bound = "T: Trait, T::Assoc: Arbitrary<'arbitrary>"`,
-/// are also supported.
+/// The attribute value is parsed as a comma-separated list of where-predicates. A predicate of
+/// the form `T: ...` replaces the bounds for the type parameter `T`; type parameters it doesn't
+/// name keep their declared bounds but get no `Arbitrary` bound. Any other predicate is added to
+/// the `where` clause as-is, so a lone associated-type predicate works:
+///
+/// ```
+/// # #[cfg(feature = "derive")] mod foo {
+/// use arbitrary::Arbitrary;
+///
+/// trait Bar {
+///     type Value;
+/// }
+///
+/// #[derive(Arbitrary)]
+/// // The lifetime must be written as `Arbitrary<'arbitrary>`.
+/// #[arbitrary(bound = "T::Value: Arbitrary<'arbitrary>")]
+/// struct S<T: Bar>(T::Value);
+/// # }
+/// ```
+///
+/// To remove the bounds of a type parameter, write `T:` (not `T`).
 ///
 /// # Implementing `Arbitrary` By Hand
 ///
