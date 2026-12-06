@@ -112,6 +112,9 @@ impl std::error::Error for MaxRecursionReached {}
 /// # }
 /// ```
 ///
+/// Bounds on associated types, such as `bound = "T: Trait, T::Assoc: Arbitrary<'arbitrary>"`,
+/// are also supported.
+///
 /// # Implementing `Arbitrary` By Hand
 ///
 /// Implementing `Arbitrary` mostly involves nested calls to other `Arbitrary`
