@@ -120,9 +120,8 @@ fn apply_trait_bounds(
                     type_param.default = None;
                     config_bounds_applied += 1;
                 } else {
-                    // If no user-supplied bounds exist for this type, delete the original bounds.
-                    // This mimics serde.
-                    type_param.bounds = Default::default();
+                    // No user-supplied bounds for this type: keep its declared bounds (they may
+                    // be needed by other predicates, e.g. `T::Assoc: ...`) but add no `Arbitrary`.
                     type_param.default = None;
                 }
             }
@@ -154,10 +153,12 @@ fn apply_trait_bounds(
                 ),
             ));
         }
-        generics
-            .make_where_clause()
-            .predicates
-            .extend(other_predicates.into_iter().cloned());
+        if !other_predicates.is_empty() {
+            generics
+                .make_where_clause()
+                .predicates
+                .extend(other_predicates.into_iter().cloned());
+        }
         Ok(generics)
     } else {
         // Otherwise, inject a `T: Arbitrary` bound for every parameter.
