@@ -297,8 +297,9 @@ impl<'a> Unstructured<'a> {
     /// assert!(x <= -1_000);
     /// # Ok(()) }
     /// ```
-    pub fn int_in_range<T>(&mut self, range: ops::RangeInclusive<T>) -> Result<T>
+    pub fn int_in_range<T, R>(&mut self, range: R) -> Result<T>
     where
+        R: ops::RangeBounds<T>,
         T: Int,
     {
         let (result, bytes_consumed) = Self::int_in_range_impl(range, self.data.iter().cloned())?;
@@ -306,19 +307,24 @@ impl<'a> Unstructured<'a> {
         Ok(result)
     }
 
-    fn int_in_range_impl<T>(
-        range: ops::RangeInclusive<T>,
-        mut bytes: impl Iterator<Item = u8>,
-    ) -> Result<(T, usize)>
+    fn int_in_range_impl<T, R>(range: R, mut bytes: impl Iterator<Item = u8>) -> Result<(T, usize)>
     where
+        R: ops::RangeBounds<T>,
         T: Int,
     {
-        let start = *range.start();
-        let end = *range.end();
-        assert!(
-            start <= end,
-            "`arbitrary::Unstructured::int_in_range` requires a non-empty range"
-        );
+        const EMPTY_ASSERT: &str =
+            "`arbitrary::Unstructured::int_in_range` requires a non-empty range";
+        let start: T = match range.start_bound() {
+            ops::Bound::Unbounded => T::MIN,
+            ops::Bound::Included(t) => *t,
+            ops::Bound::Excluded(t) => (*t).checked_add(T::ONE).expect(EMPTY_ASSERT),
+        };
+        let end: T = match range.end_bound() {
+            ops::Bound::Unbounded => T::MAX,
+            ops::Bound::Included(t) => *t,
+            ops::Bound::Excluded(t) => (*t).checked_sub(T::ONE).expect(EMPTY_ASSERT),
+        };
+        assert!(start <= end, "{EMPTY_ASSERT}");
 
         // When there is only one possible choice, don't waste any entropy from
         // the underlying data.
@@ -372,8 +378,7 @@ impl<'a> Unstructured<'a> {
 
         // And convert back to our maybe-signed representation.
         let result = T::from_unsigned(result);
-        debug_assert!(*range.start() <= result);
-        debug_assert!(result <= *range.end());
+        debug_assert!(range.contains(&result));
 
         Ok((result, bytes_consumed))
     }
@@ -727,7 +732,7 @@ impl<'a> Unstructured<'a> {
     ///         } else {
     ///             3
     ///         };
-    ///         let ty = match u.int_in_range::<u8>(1..=num_choices)? {
+    ///         let ty = match u.int_in_range::<u8, _>(1..=num_choices)? {
     ///             1 => Type::Bool,
     ///             2 => Type::Int,
     ///             3 => Type::List(u.int_in_range(0..=context.len() - 1)?),
@@ -841,6 +846,9 @@ pub trait Int:
     const MAX: Self;
 
     #[doc(hidden)]
+    const MIN: Self;
+
+    #[doc(hidden)]
     fn from_u8(b: u8) -> Self;
 
     #[doc(hidden)]
@@ -851,6 +859,9 @@ pub trait Int:
 
     #[doc(hidden)]
     fn wrapping_add(self, rhs: Self) -> Self;
+
+    #[doc(hidden)]
+    fn checked_sub(self, rhs: Self) -> Option<Self>;
 
     #[doc(hidden)]
     fn wrapping_sub(self, rhs: Self) -> Self;
@@ -874,6 +885,8 @@ macro_rules! impl_int {
 
                 const MAX: Self = Self::MAX;
 
+                const MIN: Self = Self::MIN;
+
                 fn from_u8(b: u8) -> Self {
                     b as Self
                 }
@@ -888,6 +901,10 @@ macro_rules! impl_int {
 
                 fn wrapping_add(self, rhs: Self) -> Self {
                     <$ty>::wrapping_add(self, rhs)
+                }
+
+                fn checked_sub(self, rhs: Self) -> Option<Self> {
+                    <$ty>::checked_sub(self, rhs)
                 }
 
                 fn wrapping_sub(self, rhs: Self) -> Self {
@@ -952,16 +969,23 @@ mod tests {
     #[test]
     fn int_in_range_uses_minimal_amount_of_bytes() {
         let mut u = Unstructured::new(&[1, 2]);
-        assert_eq!(1, u.int_in_range::<u8>(0..=u8::MAX).unwrap());
+        assert_eq!(1, u.int_in_range::<u8, _>(0..=u8::MAX).unwrap());
         assert_eq!(u.len(), 1);
 
         let mut u = Unstructured::new(&[1, 2]);
-        assert_eq!(1, u.int_in_range::<u32>(0..=u8::MAX as u32).unwrap());
+        assert_eq!(1, u.int_in_range::<u32, _>(0..=u8::MAX as u32).unwrap());
         assert_eq!(u.len(), 1);
 
         let mut u = Unstructured::new(&[1]);
-        assert_eq!(1, u.int_in_range::<u32>(0..=u8::MAX as u32 + 1).unwrap());
+        assert_eq!(1, u.int_in_range::<u32, _>(0..=u8::MAX as u32 + 1).unwrap());
         assert!(u.is_empty());
+    }
+
+    #[test]
+    #[should_panic]
+    fn int_in_range_empty_range1() {
+        let mut u = Unstructured::new(&[]);
+        _ = u.int_in_range::<u8, _>(..u8::MIN);
     }
 
     #[test]
@@ -970,11 +994,11 @@ mod tests {
             let input = [input];
 
             let mut u = Unstructured::new(&input);
-            let x = u.int_in_range(1..=u8::MAX).unwrap();
+            let x = u.int_in_range(1..).unwrap();
             assert_ne!(x, 0);
 
             let mut u = Unstructured::new(&input);
-            let x = u.int_in_range(0..=u8::MAX - 1).unwrap();
+            let x = u.int_in_range(..=u8::MAX - 1).unwrap();
             assert_ne!(x, u8::MAX);
         }
     }
@@ -993,11 +1017,11 @@ mod tests {
             let input = [input];
 
             let mut u = Unstructured::new(&input);
-            let x = u.int_in_range(0..=u8::MAX).unwrap();
+            let x: u8 = u.int_in_range(..).unwrap();
             full[x as usize] = true;
 
             let mut u = Unstructured::new(&input);
-            let x = u.int_in_range(1..=u8::MAX).unwrap();
+            let x: u8 = u.int_in_range(1..).unwrap();
             no_zero[x as usize - 1] = true;
 
             let mut u = Unstructured::new(&input);
